@@ -9,7 +9,11 @@ Real-time European energy market visualization platform. Monitor day-ahead price
 <details>
 <summary>More screenshots</summary>
 
-**Energy Monitor** — live day-ahead prices, a 48-hour forecast and the cheapest upcoming window.
+**Live Map** — day-ahead prices across 28 bidding zones, with cross-border flows and an hour slider.
+
+![Live Map](docs/screenshots/live-map.png)
+
+**Energy Monitor** — current price signal, 48-hour forecast and the cheapest upcoming window.
 
 ![Energy Monitor](docs/screenshots/energy-monitor.png)
 
