@@ -72,9 +72,27 @@ async function entsoeGet(params: Record<string, string>): Promise<string> {
   return res.text();
 }
 
+/** ENTSO-E period resolutions, in minutes per market time unit. */
+const RESOLUTION_MINUTES: Record<string, number> = {
+  PT15M: 15,
+  PT30M: 30,
+  PT60M: 60,
+  PT1H: 60,
+};
+
 /**
  * Fetch day-ahead prices for a country on a given date.
  * Returns array of {hour, price_eur}.
+ *
+ * A point's `position` is an index into its period at that period's own
+ * resolution — it is not an hour. Most bidding zones now publish day-ahead
+ * prices at PT15M, so treating position-1 as the hour produced 96 "hours" of
+ * quarter-hourly values. Switzerland was the only zone still on PT60M, which
+ * is why it was the only one that looked right.
+ *
+ * Points are also sparse: ENTSO-E omits a position whose value repeats the
+ * one before it, so the series has to be walked with the last value carried
+ * forward rather than read off directly.
  */
 export async function fetchPrices(
   countryCode: string,
@@ -97,22 +115,60 @@ export async function fetchPrices(
     doc?.Publication_MarketDocument?.TimeSeries
   );
 
-  const result: { hour: number; price_eur: number; date: string }[] = [];
+  const dayStart = Date.parse(`${dateStr}T00:00:00Z`);
+  // hour -> running mean, plus the finest resolution seen for that hour.
+  const buckets = new Map<number, { step: number; sum: number; count: number }>();
+
   for (const ts of timeSeries) {
-    const periods = asArray(ts?.Period);
-    for (const period of periods) {
-      const points = asArray(period?.Point);
-      for (const pt of points) {
-        const pos = parseInt(pt?.position ?? "0") - 1;
-        const price = parseFloat(pt?.["price.amount"] ?? "0");
-        if (!isNaN(pos) && !isNaN(price)) {
-          result.push({ hour: pos, price_eur: price, date: dateStr });
+    for (const period of asArray(ts?.Period)) {
+      const step = RESOLUTION_MINUTES[period?.resolution as string];
+      if (!step) continue;
+
+      const periodStart = Date.parse(period?.timeInterval?.start ?? "");
+      const periodEnd = Date.parse(period?.timeInterval?.end ?? "");
+      if (Number.isNaN(periodStart) || Number.isNaN(periodEnd)) continue;
+
+      const points = asArray(period?.Point)
+        .map((pt) => ({
+          pos: Number.parseInt(pt?.position ?? "", 10),
+          price: Number.parseFloat(pt?.["price.amount"] ?? ""),
+        }))
+        .filter((p) => Number.isFinite(p.pos) && Number.isFinite(p.price))
+        .sort((a, b) => a.pos - b.pos);
+
+      if (points.length === 0) continue;
+
+      const byPosition = new Map(points.map((p) => [p.pos, p.price]));
+      const slots = Math.round((periodEnd - periodStart) / (step * 60_000));
+      const lastSlot = Math.max(slots, points[points.length - 1].pos);
+
+      let carried = points[0].price;
+      for (let pos = 1; pos <= lastSlot; pos++) {
+        carried = byPosition.get(pos) ?? carried;
+
+        const at = periodStart + (pos - 1) * step * 60_000;
+        const hour = Math.floor((at - dayStart) / 3_600_000);
+        if (hour < 0 || hour > 23) continue;
+
+        const bucket = buckets.get(hour);
+        if (!bucket || step < bucket.step) {
+          // A finer resolution supersedes a coarser one for the same hour.
+          buckets.set(hour, { step, sum: carried, count: 1 });
+        } else if (step === bucket.step) {
+          bucket.sum += carried;
+          bucket.count += 1;
         }
       }
     }
   }
 
-  return result;
+  return [...buckets.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([hour, b]) => ({
+      hour,
+      price_eur: Math.round((b.sum / b.count) * 100) / 100,
+      date: dateStr,
+    }));
 }
 
 /**
