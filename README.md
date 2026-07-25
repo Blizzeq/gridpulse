@@ -2,6 +2,23 @@
 
 Real-time European energy market visualization platform. Monitor day-ahead prices across 28+ countries, explore cross-border power flows on an interactive map, optimize consumption timing, and simulate energy trading strategies.
 
+**Live demo:** https://gridpulse-eu.vercel.app
+
+![GridPulse landing page](docs/screenshots/landing.png)
+
+<details>
+<summary>More screenshots</summary>
+
+**Energy Monitor** — live day-ahead prices, a 48-hour forecast and the cheapest upcoming window.
+
+![Energy Monitor](docs/screenshots/energy-monitor.png)
+
+**Trading Arena** — bid against real historical prices and compare your P&L with the market.
+
+![Trading Arena](docs/screenshots/trading-arena.png)
+
+</details>
+
 ## Features
 
 ### Live Map
