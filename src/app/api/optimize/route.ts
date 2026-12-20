@@ -1,24 +1,34 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { COUNTRIES } from "@/lib/countries";
 import { createClient } from "@/lib/supabase/server";
 import { findOptimalWindows } from "@/lib/optimizer";
 
-export async function POST(request: NextRequest) {
-  const body = await request.json();
-  const {
-    country = "PL",
-    power_kw,
-    duration_h,
-    exclude_night = false,
-    today_only = false,
-  } = body;
+const optimizeSchema = z.object({
+  country: z.string().refine((code) => Object.hasOwn(COUNTRIES, code), "Unknown country").default("PL"),
+  power_kw: z.number().finite().positive().max(100000),
+  duration_h: z.number().finite().positive().max(48),
+  exclude_night: z.boolean().default(false),
+  today_only: z.boolean().default(false),
+});
 
-  if (!power_kw || !duration_h) {
+export async function POST(request: NextRequest) {
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+
+  const parsed = optimizeSchema.safeParse(rawBody);
+  if (!parsed.success) {
     return NextResponse.json(
-      { error: "Missing required: power_kw, duration_h" },
+      { error: "Invalid optimize request payload" },
       { status: 400 }
     );
   }
 
+  const { country, power_kw, duration_h, exclude_night, today_only } = parsed.data;
   const supabase = await createClient();
 
   const today = new Date().toISOString().split("T")[0];
@@ -35,7 +45,8 @@ export async function POST(request: NextRequest) {
     .order("hour");
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("Failed to fetch prices for optimize:", error);
+    return NextResponse.json({ error: "Failed to load price data" }, { status: 500 });
   }
 
   if (!data || data.length === 0) {

@@ -1,18 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { scoreTrade } from "@/lib/scoring";
 
-export async function POST(request: NextRequest) {
-  const body = await request.json();
-  const { trade_id } = body;
+const revealSchema = z.object({
+  trade_id: z.string().trim().min(1).max(128),
+});
 
-  if (!trade_id) {
+export async function POST(request: NextRequest) {
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+
+  const parsed = revealSchema.safeParse(rawBody);
+  if (!parsed.success) {
     return NextResponse.json(
-      { error: "Missing trade_id" },
+      { error: "Missing or invalid trade_id" },
       { status: 400 }
     );
   }
 
+  const { trade_id } = parsed.data;
   const supabase = await createClient();
 
   // Get the trade
@@ -23,6 +34,7 @@ export async function POST(request: NextRequest) {
     .single();
 
   if (tradeError || !trade) {
+    if (tradeError) console.error("Failed to fetch trade:", tradeError);
     return NextResponse.json(
       { error: "Trade not found" },
       { status: 404 }
@@ -38,6 +50,7 @@ export async function POST(request: NextRequest) {
     .order("hour");
 
   if (priceError || !prices || prices.length === 0) {
+    if (priceError) console.error("Failed to fetch prices for reveal:", priceError);
     return NextResponse.json(
       { error: "Price data not available for this challenge" },
       { status: 404 }
@@ -47,13 +60,21 @@ export async function POST(request: NextRequest) {
   const score = scoreTrade(trade.bids, prices);
 
   // Update trade with P&L
-  await supabase
+  const { error: updateError } = await supabase
     .from("trades")
     .update({
       pnl: score.total_pnl,
       score: score.stars,
     })
     .eq("id", trade_id);
+
+  if (updateError) {
+    console.error("Failed to update trade score:", updateError);
+    return NextResponse.json(
+      { error: "Failed to save trade score" },
+      { status: 500 }
+    );
+  }
 
   return NextResponse.json(score);
 }

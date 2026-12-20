@@ -1,6 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
+import { COUNTRIES } from "@/lib/countries";
 import { createClient } from "@/lib/supabase/server";
 import { fetchGeneration as fetchFromEntsoe } from "@/lib/entsoe";
+
+function isValidIsoDate(val: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) return false;
+  const parsed = new Date(`${val}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === val;
+}
+
+function parseHour(val: string): number | null {
+  if (!/^\d{1,2}$/.test(val)) return null;
+  const num = Number.parseInt(val, 10);
+  return num >= 0 && num <= 23 ? num : null;
+}
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
@@ -15,8 +28,33 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  if (!Object.hasOwn(COUNTRIES, country)) {
+    return NextResponse.json(
+      { error: "Invalid country parameter" },
+      { status: 400 }
+    );
+  }
+
+  if (!isValidIsoDate(date)) {
+    return NextResponse.json(
+      { error: "Invalid date parameter: expected YYYY-MM-DD" },
+      { status: 400 }
+    );
+  }
+
+  let hourNum: number | undefined;
+  if (hour !== null) {
+    const parsedHour = parseHour(hour);
+    if (parsedHour === null) {
+      return NextResponse.json(
+        { error: "Invalid hour parameter: expected integer 0-23" },
+        { status: 400 }
+      );
+    }
+    hourNum = parsedHour;
+  }
+
   const supabase = await createClient();
-  const hourNum = hour ? parseInt(hour) : undefined;
 
   // Check Supabase cache first
   let query = supabase
@@ -29,7 +67,14 @@ export async function GET(request: NextRequest) {
     query = query.eq("hour", hourNum);
   }
 
-  const { data: dbData } = await query;
+  const { data: dbData, error: dbError } = await query;
+  if (dbError) {
+    console.error(`[gen] Supabase select failed [${country}/${date}]:`, dbError);
+    return NextResponse.json(
+      { error: "Failed to load generation data" },
+      { status: 500 }
+    );
+  }
   const cachedRows = dbData as { source_type: string; value_mw: number }[] | null;
   const hasCache = cachedRows && cachedRows.length > 0;
   const isToday = date === new Date().toISOString().split("T")[0];
@@ -67,12 +112,13 @@ export async function GET(request: NextRequest) {
     fetched_at: new Date().toISOString(),
   }));
 
-  supabase
+  const { error: upsertError } = await supabase
     .from("generation")
-    .upsert(rows, { onConflict: "country,date,hour,source_type", ignoreDuplicates: false })
-    .then(({ error }) => {
-      if (error) console.error(`[gen] Supabase upsert error: ${error.message}`);
-    });
+    .upsert(rows, { onConflict: "country,date,hour,source_type", ignoreDuplicates: false });
+
+  if (upsertError) {
+    console.error(`[gen] Supabase upsert error [${country}/${date}]:`, upsertError);
+  }
 
   // Return filtered data
   const filtered =

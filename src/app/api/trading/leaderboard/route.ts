@@ -11,7 +11,8 @@ export async function GET() {
     .limit(10);
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("Failed to fetch leaderboard:", error);
+    return NextResponse.json({ error: "Failed to load leaderboard" }, { status: 500 });
   }
 
   return NextResponse.json(data);

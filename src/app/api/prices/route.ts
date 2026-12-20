@@ -1,6 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
+import { COUNTRIES } from "@/lib/countries";
 import { createClient } from "@/lib/supabase/server";
 import { fetchPrices as fetchFromEntsoe } from "@/lib/entsoe";
+
+function isValidIsoDate(val: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) return false;
+  const parsed = new Date(`${val}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === val;
+}
+
+function parseHour(val: string): number | null {
+  if (!/^\d{1,2}$/.test(val)) return null;
+  const num = Number.parseInt(val, 10);
+  return num >= 0 && num <= 23 ? num : null;
+}
 
 type SupabaseInstance = Awaited<ReturnType<typeof createClient>>;
 
@@ -131,8 +144,12 @@ export async function GET(request: NextRequest) {
 
   // All countries for one hour (map view)
   if (date && hour && !country) {
-    const hourNum = Number.parseInt(hour, 10);
-    if (!Number.isFinite(hourNum)) {
+    if (!isValidIsoDate(date)) {
+      return NextResponse.json({ error: "Invalid date" }, { status: 400 });
+    }
+
+    const hourNum = parseHour(hour);
+    if (hourNum === null) {
       return NextResponse.json({ error: "Invalid hour" }, { status: 400 });
     }
 
@@ -143,7 +160,8 @@ export async function GET(request: NextRequest) {
       .eq("hour", hourNum);
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      console.error("Failed to fetch map prices:", error);
+      return NextResponse.json({ error: "Failed to load price data" }, { status: 500 });
     }
 
     const prices = new Map<string, number>();
@@ -186,6 +204,13 @@ export async function GET(request: NextRequest) {
   // Country + date range
   const dateTo = searchParams.get("date_to");
   if (country && date && dateTo) {
+    if (!Object.hasOwn(COUNTRIES, country)) {
+      return NextResponse.json({ error: "Invalid country" }, { status: 400 });
+    }
+    if (!isValidIsoDate(date) || !isValidIsoDate(dateTo) || date > dateTo) {
+      return NextResponse.json({ error: "Invalid date range" }, { status: 400 });
+    }
+
     const { data, error } = await supabase
       .from("prices")
       .select("*")
@@ -196,7 +221,8 @@ export async function GET(request: NextRequest) {
       .order("hour");
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      console.error("Failed to fetch range prices:", error);
+      return NextResponse.json({ error: "Failed to load price data" }, { status: 500 });
     }
 
     // Try to fill missing days
@@ -216,6 +242,13 @@ export async function GET(request: NextRequest) {
 
   // Country + date: hourly prices
   if (country && date) {
+    if (!Object.hasOwn(COUNTRIES, country)) {
+      return NextResponse.json({ error: "Invalid country" }, { status: 400 });
+    }
+    if (!isValidIsoDate(date)) {
+      return NextResponse.json({ error: "Invalid date" }, { status: 400 });
+    }
+
     const result = await ensurePrices(supabase, country, date);
     return NextResponse.json(
       result.map((r) => ({

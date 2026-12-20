@@ -1,6 +1,6 @@
 # GridPulse - European Energy Intelligence
 
-Real-time European energy market visualization platform. Monitor day-ahead prices across 28+ countries, explore cross-border power flows on an interactive map, optimize consumption timing, and simulate energy trading strategies.
+Real-time European energy market visualization platform. Monitor day-ahead prices across 32 countries and bidding zones, explore cross-border power flows on an interactive map, optimize consumption timing, and simulate energy trading strategies.
 
 **Live demo:** https://gridpulse-eu.vercel.app
 
@@ -9,15 +9,15 @@ Real-time European energy market visualization platform. Monitor day-ahead price
 <details>
 <summary>More screenshots</summary>
 
-**Live Map** — day-ahead prices across 28 bidding zones, with cross-border flows and an hour slider.
+**Live Map** - day-ahead prices across European bidding zones, with cross-border flows and an hour slider.
 
 ![Live Map](docs/screenshots/live-map.png)
 
-**Energy Monitor** — current price signal, 48-hour forecast and the cheapest upcoming window.
+**Energy Monitor** - current price signal, 48-hour forecast and the cheapest upcoming window.
 
 ![Energy Monitor](docs/screenshots/energy-monitor.png)
 
-**Trading Arena** — bid against real historical prices and compare your P&L with the market.
+**Trading Arena** - bid against real historical prices and compare your P&L with the market.
 
 ![Trading Arena](docs/screenshots/trading-arena.png)
 
@@ -48,7 +48,7 @@ Simulate energy market bidding against real historical prices. Set hourly bid pr
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 20.9+
 - npm
 - ENTSO-E API token ([request here](https://transparency.entsoe.eu/content/static_content/Static%20content/web%20api/Guide.html))
 - Supabase project
@@ -76,17 +76,17 @@ Open [http://localhost:3000](http://localhost:3000).
 
 The app uses Supabase with the following tables:
 
-- `prices` — cached day-ahead electricity prices (country, date, hour, price_eur)
-- `flows` — cached cross-border physical flows (from_country, to_country, date, hour, flow_mw)
-- `generation` — cached generation mix data (country, date, hour, source_type, value_mw)
-- `trades` — trading simulation submissions
-- `leaderboard` — trading game scores
+- `prices` - cached day-ahead electricity prices (country, date, hour, price_eur)
+- `flows` - cached cross-border physical flows (from_country, to_country, date, hour, flow_mw)
+- `generation` - cached generation mix data (country, date, hour, source_type, value_mw)
+- `trades` - trading simulation submissions
+- `leaderboard` - trading game scores
 
 Tables are auto-populated on first request via ENTSO-E API calls and cached for subsequent requests. Today's data refreshes automatically every 5 minutes.
 
 ## Data Coverage
 
-Day-ahead prices and generation data for 28 ENTSO-E bidding zones including: Austria, Belgium, Bulgaria, Croatia, Czech Republic, Denmark (East/West), Estonia, Finland, France, Germany, Greece, Hungary, Italy North, Latvia, Lithuania, Netherlands, Norway (South/Southwest), Poland, Portugal, Romania, Slovakia, Slovenia, Spain, Sweden (North/Central/South), and Switzerland.
+Day-ahead prices and generation data for 32 configured ENTSO-E bidding zones (29 selectable in dropdowns; 3 map-only zones) including: Austria, Belgium, Bulgaria, Croatia, Czech Republic, Denmark (East/West), Estonia, Finland, France, Germany, Greece, Hungary, Ireland, Italy North, Latvia, Lithuania, Netherlands, Norway (South/Southwest), Poland, Portugal, Romania, Serbia, Slovakia, Slovenia, Spain, Sweden (North/Central/South), Switzerland, and United Kingdom.
 
 Cross-border physical flows for 40+ interconnector pairs.
 
@@ -96,4 +96,4 @@ Deployed on Vercel. Required environment variables must be set in the Vercel pro
 
 ## License
 
-Personal project. All energy data sourced from ENTSO-E Transparency Platform (public API).
+MIT License. See [LICENSE](LICENSE) for details. All energy data is sourced from the ENTSO-E Transparency Platform (public API).

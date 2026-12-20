@@ -3,6 +3,18 @@ import { createClient } from "@/lib/supabase/server";
 import { fetchFlows as fetchFromEntsoe } from "@/lib/entsoe";
 import { FLOW_PAIRS } from "@/lib/countries";
 
+function isValidIsoDate(val: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) return false;
+  const parsed = new Date(`${val}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === val;
+}
+
+function parseHour(val: string): number | null {
+  if (!/^\d{1,2}$/.test(val)) return null;
+  const num = Number.parseInt(val, 10);
+  return num >= 0 && num <= 23 ? num : null;
+}
+
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
   const date = searchParams.get("date");
@@ -15,7 +27,21 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const hourNum = parseInt(hour);
+  if (!isValidIsoDate(date)) {
+    return NextResponse.json(
+      { error: "Invalid date parameter: expected YYYY-MM-DD" },
+      { status: 400 }
+    );
+  }
+
+  const hourNum = parseHour(hour);
+  if (hourNum === null) {
+    return NextResponse.json(
+      { error: "Invalid hour parameter: expected integer 0-23" },
+      { status: 400 }
+    );
+  }
+
   const supabase = await createClient();
 
   const isToday = date === new Date().toISOString().split("T")[0];
@@ -27,7 +53,8 @@ export async function GET(request: NextRequest) {
     .eq("hour", hourNum);
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("Failed to fetch flows:", error);
+    return NextResponse.json({ error: "Failed to load flow data" }, { status: 500 });
   }
 
   // Refetch if no data, or if today and we have very few flow pairs cached
@@ -68,10 +95,13 @@ export async function GET(request: NextRequest) {
           ...f,
           fetched_at: new Date().toISOString(),
         }));
-        await supabase.from("flows").upsert(rows, {
+        const { error: upsertError } = await supabase.from("flows").upsert(rows, {
           onConflict: "from_country,to_country,date,hour",
           ignoreDuplicates: false,
         });
+        if (upsertError) {
+          console.error(`Failed to upsert flows for ${date}/${hour}:`, upsertError);
+        }
       }
 
       return NextResponse.json(flowData.length > 0 ? flowData : data ?? []);
